@@ -1766,7 +1766,7 @@
         if (abandonedBuildingTemplate) {
           ruinMesh = abandonedBuildingTemplate.clone(true);
           ruinMesh.scale.y *= 1.25;
-          orientHouseTowardRoad(ruinMesh, sideSign, Math.PI * 1.5);
+          orientHouseTowardRoad(ruinMesh, sideSign, Math.PI * 2.0);
         } else {
           ruinMesh = createFallbackHouse(sideSign, false);
           ruinMesh.scale.y *= 1.22;
@@ -1872,13 +1872,15 @@
 
         loader.load(MOTO_MODEL_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 1.15, 1.25, 2.25, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 1.35, 1.45, 2.65, false);
           if (tpl && playerRoot) {
-            tpl.rotation.y = Math.PI;
+            tpl.rotation.y = Math.PI * 0.5;
+            tpl.scale.setScalar(2.45);
             customMotoTemplate = tpl;
             if (customMotoMesh) playerRoot.remove(customMotoMesh);
             customMotoMesh = tpl.clone(true);
-            customMotoMesh.rotation.y = Math.PI;
+            customMotoMesh.rotation.y = Math.PI * 0.5;
+            customMotoMesh.scale.setScalar(2.45);
             customMotoMesh.visible = runState.bikeActive;
             playerRoot.add(customMotoMesh);
             showToast('🏍️ Moto personalizada (moto-opt.glb) cargada');
@@ -2383,7 +2385,8 @@
         if (customMotoTemplate) {
           if (!customMotoMesh && playerRoot) {
             customMotoMesh = customMotoTemplate.clone(true);
-            customMotoMesh.rotation.y = Math.PI;
+            customMotoMesh.rotation.y = Math.PI * 0.5;
+            customMotoMesh.scale.setScalar(2.45);
             playerRoot.add(customMotoMesh);
           }
           if (customMotoMesh) customMotoMesh.visible = Boolean(runState.bikeActive);
