@@ -1766,7 +1766,7 @@
         if (abandonedBuildingTemplate) {
           ruinMesh = abandonedBuildingTemplate.clone(true);
           ruinMesh.scale.y *= 1.25;
-          orientHouseTowardRoad(ruinMesh, sideSign, Math.PI * 0.5);
+          orientHouseTowardRoad(ruinMesh, sideSign, Math.PI * 1.5);
         } else {
           ruinMesh = createFallbackHouse(sideSign, false);
           ruinMesh.scale.y *= 1.22;
@@ -1809,7 +1809,7 @@
       function prepareCarTemplate(rawModel, kind) {
         let w = 1.95, h = 1.82, d = 4.05;
         if (kind === 'camaro') {
-          w = 2.35; h = 1.95; d = 4.85;
+          w = 2.55; h = 2.15; d = 5.35;
         } else if (kind === 'tank') {
           w = 1.65; h = 1.55; d = 3.25;
         }
@@ -1818,10 +1818,11 @@
         if (!tpl) return null;
 
         if (kind === 'camaro') {
-          tpl.scale.setScalar(2.15);
-          tpl.userData.hitWidth = 2.15;
-          tpl.userData.hitHeight = 1.92;
-          tpl.userData.hitDepth = 4.95;
+          tpl.rotation.y = Math.PI;
+          tpl.scale.setScalar(2.7);
+          tpl.userData.hitWidth = 2.35;
+          tpl.userData.hitHeight = 2.05;
+          tpl.userData.hitDepth = 5.4;
         } else if (kind === 'tank') {
           tpl.scale.setScalar(0.43);
           tpl.userData.hitWidth = 1.38;
@@ -1871,13 +1872,13 @@
 
         loader.load(MOTO_MODEL_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 1.15, 1.25, 2.25, true);
+          const tpl = raw && prepareNormalizedGlb(raw, 1.15, 1.25, 2.25, false);
           if (tpl && playerRoot) {
-            tpl.rotation.y = 0;
+            tpl.rotation.y = Math.PI;
             customMotoTemplate = tpl;
             if (customMotoMesh) playerRoot.remove(customMotoMesh);
             customMotoMesh = tpl.clone(true);
-            customMotoMesh.rotation.y = 0;
+            customMotoMesh.rotation.y = Math.PI;
             customMotoMesh.visible = runState.bikeActive;
             playerRoot.add(customMotoMesh);
             showToast('🏍️ Moto personalizada (moto-opt.glb) cargada');
@@ -2382,7 +2383,7 @@
         if (customMotoTemplate) {
           if (!customMotoMesh && playerRoot) {
             customMotoMesh = customMotoTemplate.clone(true);
-            customMotoMesh.rotation.y = 0;
+            customMotoMesh.rotation.y = Math.PI;
             playerRoot.add(customMotoMesh);
           }
           if (customMotoMesh) customMotoMesh.visible = Boolean(runState.bikeActive);
