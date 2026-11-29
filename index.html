@@ -720,7 +720,7 @@
       const ABANDONED_BUILDINGS_URL = './edificios_abandonados.glb';
 
       const SCENERY_COUNT = 6;
-      const SCENERY_SPACING = 46.0;
+      const SCENERY_SPACING = 48.0;
       const SCENERY_LOOP_SPAN = SCENERY_COUNT * SCENERY_SPACING;
       const SIDE_GRASS_LENGTH = 30.11;
       const SIDE_GRASS_WIDTH = 12.5;
@@ -1235,46 +1235,43 @@
         return tex;
       }
 
-      function attachHeadlightsToCar(carObj, isReversed) {
+      function attachHeadlightsToCar(carObj, isReversed, compactOnly) {
         if (!carObj) return;
         const dirZ = isReversed ? -1 : 1;
-        const frontZ = dirZ * 1.72;
-        const beamDirZ = dirZ;
+        const frontZ = dirZ * (compactOnly ? 0.72 : 1.55);
 
         const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
-        const bulbGeo = new THREE.SphereGeometry(0.18, 10, 10);
+        const bulbGeo = new THREE.SphereGeometry(compactOnly ? 0.08 : 0.14, 10, 10);
 
-        const beamTex = createRadialTexture([
-          { offset: 0, color: 'rgba(255, 248, 195, 0.72)' },
-          { offset: 0.45, color: 'rgba(254, 240, 138, 0.28)' },
-          { offset: 1, color: 'rgba(254, 240, 138, 0)' }
-        ]);
-        const beamMat = new THREE.MeshBasicMaterial({
-          map: beamTex,
-          color: 0xfef08a,
-          transparent: true,
-          opacity: 0.42,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide
-        });
-        const beamGeo = new THREE.PlaneGeometry(1.15, 4.8);
-        beamGeo.rotateX(-Math.PI / 2);
-        beamGeo.translate(0, 0, beamDirZ * 2.4);
-
-        [-0.58, 0.58].forEach(function (hx) {
+        [-0.52, 0.52].forEach(function (hx) {
           const bulb = new THREE.Mesh(bulbGeo, bulbMat);
-          bulb.position.set(hx, 0.72, frontZ);
+          bulb.position.set(hx, compactOnly ? 0.34 : 0.68, frontZ);
           carObj.add(bulb);
-
-          const beam = new THREE.Mesh(beamGeo, beamMat);
-          beam.position.set(hx, 0.28, frontZ);
-          carObj.add(beam);
-          carHeadlightCones.push(beam);
         });
+
+        if (!compactOnly) {
+          const beamMat = new THREE.MeshBasicMaterial({
+            color: 0xfef08a,
+            transparent: true,
+            opacity: 0.18,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide
+          });
+          const beamGeo = new THREE.PlaneGeometry(0.45, 2.4);
+          beamGeo.rotateX(-Math.PI / 2);
+          beamGeo.translate(0, 0, dirZ * 1.2);
+
+          [-0.52, 0.52].forEach(function (hx) {
+            const beam = new THREE.Mesh(beamGeo, beamMat);
+            beam.position.set(hx, 0.24, frontZ);
+            carObj.add(beam);
+            carHeadlightCones.push(beam);
+          });
+        }
       }
 
-      function prepareNormalizedGlb(rawModel, desiredW, desiredH, desiredD, autoAlignXZ) {
+      function prepareNormalizedGlb(rawModel, desiredW, desiredH, desiredD, autoAlignXZ, keepSolidOpaque) {
         const wrapper = new THREE.Group();
         const copy = rawModel.clone(true);
         copy.position.set(0, 0, 0);
@@ -1299,8 +1296,14 @@
               const cloned = mats.map(function (m) {
                 if (!m) return m;
                 const mc = m.clone();
-                mc.side = THREE.DoubleSide;
-                if (mc.transparent && mc.opacity < 0.15) {
+                const matName = String(mc.name || child.name || '').toLowerCase();
+                const isGlassOrDecal = matName.includes('glass') || matName.includes('window') || matName.includes('vidrio') || matName.includes('decal');
+                if (keepSolidOpaque && !isGlassOrDecal) {
+                  mc.transparent = false;
+                  mc.opacity = 1;
+                  mc.alphaTest = 0;
+                  mc.depthWrite = true;
+                } else if (mc.transparent && mc.opacity < 0.15) {
                   mc.transparent = false;
                   mc.opacity = 1;
                 }
@@ -1668,7 +1671,7 @@
       }
 
       function prepareHouseTemplate(rawModel, heightOverride, widthOverride) {
-        return prepareNormalizedGlb(rawModel, widthOverride || 10.5, heightOverride || 11.5, widthOverride || 10.5, false);
+        return prepareNormalizedGlb(rawModel, widthOverride || 10.5, heightOverride || 11.5, widthOverride || 10.5, false, true);
       }
 
       function orientHouseTowardRoad(houseObj, sideSign, extraYaw) {
@@ -1720,7 +1723,7 @@
         pole.position.y = 2.2; pole.castShadow = true; g.add(pole);
 
         const bulb = new THREE.Mesh(
-          new THREE.SphereGeometry(0.28, 10, 10),
+          new THREE.SphereGeometry(0.24, 10, 10),
           new THREE.MeshBasicMaterial({ color: 0xfef08a })
         );
         bulb.position.set(0, 4.45, 0.35); g.add(bulb);
@@ -1730,14 +1733,18 @@
       function spawnLampAt(x, z, sideSign) {
         const lamp = lampTemplate ? lampTemplate.clone(true) : createFallbackLamp();
         const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb, transparent: true, opacity: 0.95 });
-        const bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), bulbMat);
-        bulbMesh.position.set(0, 4.5, sideSign < 0 ? 0.55 : -0.55);
+        const bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), bulbMat);
+        bulbMesh.position.set(0, 4.45, sideSign < 0 ? 0.45 : -0.45);
         lamp.add(bulbMesh);
 
-        const pointLight = new THREE.PointLight(0xffdd77, 0.6, 14);
-        pointLight.position.set(0, 4.4, sideSign < 0 ? 0.8 : -0.8);
-        lamp.add(pointLight);
-        lampLights.push({ light: pointLight, bulbMat: bulbMat });
+        if (lampLights.length < 4) {
+          const pointLight = new THREE.PointLight(0xffdd77, 0.5, 12);
+          pointLight.position.set(0, 4.3, sideSign < 0 ? 0.7 : -0.7);
+          lamp.add(pointLight);
+          lampLights.push({ light: pointLight, bulbMat: bulbMat });
+        } else {
+          lampLights.push({ light: null, bulbMat: bulbMat });
+        }
 
         lamp.position.set(x, 0.02, z);
         lamp.rotation.y = sideSign < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
@@ -1866,13 +1873,13 @@
 
         loader.load(LAMP_MODEL_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 1.4, 4.6, 1.4, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 1.4, 4.6, 1.4, false, true);
           if (tpl) lampTemplate = tpl;
         }, undefined, function () {});
 
         loader.load(ABANDONED_BUILDINGS_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 11.5, 13.5, 11.5, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 11.5, 13.5, 11.5, false, true);
           if (tpl) abandonedBuildingTemplate = tpl;
         }, undefined, function () {});
       }
@@ -1885,7 +1892,7 @@
           w = 1.65; h = 1.55; d = 3.25;
         }
 
-        const tpl = prepareNormalizedGlb(rawModel, w, h, d, true);
+        const tpl = prepareNormalizedGlb(rawModel, w, h, d, true, true);
         if (!tpl) return null;
 
         if (kind === 'camaro') {
@@ -1894,19 +1901,19 @@
           tpl.userData.hitWidth = 2.35;
           tpl.userData.hitHeight = 2.05;
           tpl.userData.hitDepth = 5.4;
-          attachHeadlightsToCar(tpl, true);
+          attachHeadlightsToCar(tpl, true, true);
         } else if (kind === 'tank') {
           tpl.scale.setScalar(0.43);
           tpl.userData.hitWidth = 1.38;
           tpl.userData.hitHeight = 1.36;
           tpl.userData.hitDepth = 2.75;
-          attachHeadlightsToCar(tpl, false);
+          attachHeadlightsToCar(tpl, false, true);
         } else {
           tpl.scale.setScalar(1.36);
           tpl.userData.hitWidth = Math.max(1.75, Math.min(2.2, (tpl.userData.hitWidth || w) * 1.18));
           tpl.userData.hitHeight = Math.max(1.55, Math.min(2.1, (tpl.userData.hitHeight || h) * 1.15));
           tpl.userData.hitDepth = Math.max(3.6, Math.min(4.7, (tpl.userData.hitDepth || d) * 1.18));
-          attachHeadlightsToCar(tpl, false);
+          attachHeadlightsToCar(tpl, false, false);
         }
         return tpl;
       }
@@ -1946,7 +1953,7 @@
 
         loader.load(MOTO_MODEL_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 1.35, 1.45, 2.65, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 1.35, 1.45, 2.65, false, true);
           if (tpl && playerRoot) {
             tpl.rotation.y = -Math.PI * 0.5;
             tpl.scale.setScalar(2.45);
@@ -1963,7 +1970,7 @@
 
         loader.load(UP_OBS_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 2.05, 1.25, 1.55, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 2.05, 1.25, 1.55, false, true);
           if (tpl) {
             tpl.scale.setScalar(1.22);
             obstacleTemplates.up = tpl;
@@ -1972,7 +1979,7 @@
 
         loader.load(DOWN_OBS_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 2.15, 1.45, 1.45, false);
+          const tpl = raw && prepareNormalizedGlb(raw, 2.15, 1.45, 1.45, false, true);
           if (tpl) {
             tpl.scale.setScalar(1.25);
             obstacleTemplates.down = tpl;
@@ -1981,20 +1988,20 @@
 
         loader.load(CITY_BUILDINGS_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 6.8, 12.5, 6.8, false);
-          if (tpl) { cityBuildingTemplates.edificios = tpl; if (runState.isCity) rebuildCityBuildingsForZone(); }
+          const tpl = raw && prepareNormalizedGlb(raw, 6.2, 10.5, 6.2, false, true);
+          if (tpl) cityBuildingTemplates.edificios = tpl;
         }, undefined, function () {});
 
         loader.load(CITY_APARTMENT_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 7.2, 11.0, 7.2, false);
-          if (tpl) { cityBuildingTemplates.apartamento = tpl; if (runState.isCity) rebuildCityBuildingsForZone(); }
+          const tpl = raw && prepareNormalizedGlb(raw, 6.5, 9.8, 6.5, false, true);
+          if (tpl) cityBuildingTemplates.apartamento = tpl;
         }, undefined, function () {});
 
         loader.load(CITY_LOT_URL, function (gltf) {
           const raw = gltf.scene || (gltf.scenes && gltf.scenes[0]);
-          const tpl = raw && prepareNormalizedGlb(raw, 6.5, 8.5, 6.5, false);
-          if (tpl) { cityBuildingTemplates.predio = tpl; if (runState.isCity) rebuildCityBuildingsForZone(); }
+          const tpl = raw && prepareNormalizedGlb(raw, 5.8, 7.5, 5.8, false, true);
+          if (tpl) cityBuildingTemplates.predio = tpl;
         }, undefined, function () {});
       }
 
@@ -2020,7 +2027,7 @@
         viewportEl.innerHTML = '';
         viewportEl.appendChild(renderer.domElement);
 
-        scene.fog = new THREE.FogExp2(0x7cb8e8, 0.0055);
+        scene.fog = new THREE.FogExp2(0x7cb8e8, 0.0052);
 
         skyUniforms = {
           uZenith: { value: new THREE.Color(0x165294) },
@@ -2028,7 +2035,7 @@
         };
 
         skyMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(280, 32, 24),
+          new THREE.SphereGeometry(280, 24, 18),
           new THREE.ShaderMaterial({
             side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms,
             vertexShader: `
@@ -2054,7 +2061,7 @@
         scene.add(skyMesh);
 
         sunMesh = new THREE.Mesh(
-          new THREE.CircleGeometry(9, 28),
+          new THREE.CircleGeometry(9, 24),
           new THREE.MeshBasicMaterial({ color: 0xfff3b0, fog: false, depthWrite: false })
         );
         sunMesh.position.set(42, 46, -155);
@@ -2072,7 +2079,7 @@
         scene.add(sunHalo);
 
         moonMesh = new THREE.Mesh(
-          new THREE.CircleGeometry(7.8, 28),
+          new THREE.CircleGeometry(7.8, 24),
           new THREE.MeshBasicMaterial({ map: createMoonTexture(), color: 0xf8fafc, fog: false, depthWrite: false })
         );
         moonMesh.position.set(-38, 44, -155);
@@ -2089,7 +2096,7 @@
         moonHalo.scale.set(50, 50, 1); moonHalo.position.copy(moonMesh.position);
         scene.add(moonHalo);
 
-        const starCount = 440;
+        const starCount = 360;
         const starPositions = new Float32Array(starCount * 3);
         for (let i = 0; i < starCount; i++) {
           const theta = Math.random() * Math.PI * 2;
@@ -2108,9 +2115,9 @@
         scene.add(starsPoints);
 
         const cloudTex = createCloudTexture();
-        for (let c = 0; c < 14; c++) {
+        for (let c = 0; c < 12; c++) {
           const bank = new THREE.Group();
-          const angle = (c / 14) * Math.PI * 2;
+          const angle = (c / 12) * Math.PI * 2;
           const radius = 55 + (c % 3) * 28;
           bank.position.set(Math.cos(angle) * radius, 22 + (c % 4) * 5, -45 + Math.sin(angle) * radius * 0.65);
 
@@ -2128,10 +2135,10 @@
           scene.add(bank);
         }
 
-        ambientLight = new THREE.AmbientLight(0x93c5fd, 0.95);
+        ambientLight = new THREE.AmbientLight(0x93c5fd, 1.0);
         scene.add(ambientLight);
 
-        hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e4620, 1.0);
+        hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x334155, 1.05);
         scene.add(hemiLight);
 
         dirLight = new THREE.DirectionalLight(0xfff1c2, 1.9);
@@ -2145,7 +2152,7 @@
         moonLight.position.set(-20, 28, -20);
         scene.add(moonLight);
 
-        playerGlowLight = new THREE.PointLight(0x38bdf8, 1.15, 10);
+        playerGlowLight = new THREE.PointLight(0x38bdf8, 1.2, 11);
         playerGlowLight.position.set(0, 2.2, 1.5);
         scene.add(playerGlowLight);
 
@@ -2212,7 +2219,7 @@
 
           const side = i % 2 === 0 ? -1 : 1;
           const building = createCityBuildingProp(i);
-          building.position.set(side * (roadWidth * 0.5 + 10.5 + (i % 2) * 3.0), 0, -i * SCENERY_SPACING);
+          building.position.set(side * (roadWidth * 0.5 + 11.5 + (i % 2) * 3.5), 0, -i * SCENERY_SPACING);
           building.visible = false;
           cityBuildings.push(building); scene.add(building);
         }
@@ -2221,7 +2228,7 @@
         initHouseModels();
         initCarAndMotoModels();
 
-        const pCount = 280;
+        const pCount = 240;
         const pPos = new Float32Array(pCount * 3);
         for (let i = 0; i < pCount; i++) {
           pPos[i * 3] = (Math.random() - 0.5) * 34;
@@ -2286,48 +2293,20 @@
 
       function createCityBuildingProp(index) {
         const g = new THREE.Group();
-        const keys = ['edificios', 'apartamento', 'predio'];
-        const chosenKey = keys[index % keys.length];
-        const tpl = cityBuildingTemplates[chosenKey] || cityBuildingTemplates.edificios;
+        const bH = 7.5 + (index % 3) * 2.2;
+        const bW = 5.4 + (index % 2) * 1.2;
+        const bD = 5.8;
 
-        if (tpl) {
-          const inst = tpl.clone(true);
-          inst.rotation.y = index % 2 === 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-          if (chosenKey === 'predio') inst.scale.multiplyScalar(0.75);
-          g.add(inst);
-          return g;
-        }
-
-        const bH = 8.5 + (index % 3) * 3.0;
-        const bW = 5.8 + (index % 2) * 1.4;
-        const bD = 6.2;
-
-        const wallMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65, metalness: 0.25 });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.65, metalness: 0.2 });
         const body = new THREE.Mesh(new THREE.BoxGeometry(bW, bH, bD), wallMat);
         body.position.y = bH * 0.5; body.castShadow = true; g.add(body);
 
         const winMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-        const wins = new THREE.Mesh(new THREE.BoxGeometry(bW * 0.68, bH * 0.55, bD + 0.14), winMat);
+        const wins = new THREE.Mesh(new THREE.BoxGeometry(bW * 0.65, bH * 0.48, bD + 0.14), winMat);
         wins.position.y = bH * 0.52; g.add(wins);
 
         g.userData.wallMat = wallMat; g.userData.winMat = winMat;
         return g;
-      }
-
-      function rebuildCityBuildingsForZone() {
-        const roadWidth = LANE_WIDTH * 3 + 2.2;
-        for (let i = 0; i < cityBuildings.length; i++) {
-          const oldB = cityBuildings[i];
-          const prevZ = oldB ? oldB.position.z : -i * (SCENERY_SPACING * 1.25);
-          if (oldB) scene.remove(oldB);
-
-          const side = i % 2 === 0 ? -1 : 1;
-          const nextB = createCityBuildingProp(i);
-          nextB.visible = runState.isCity && (i % 4 !== 3);
-          nextB.position.set(side * (roadWidth * 0.5 + 10.5 + (i % 2) * 3.0), 0, prevZ);
-          cityBuildings[i] = nextB;
-          scene.add(nextB);
-        }
       }
 
       function buildPlayerMesh() {
@@ -2792,21 +2771,21 @@
         if (scene && scene.fog) {
           if (stormActive) {
             scene.fog.color.setHex(sev >= 1.8 ? 0x26354d : 0x2d3f59);
-            scene.fog.density = sev >= 1.8 ? 0.0072 : 0.0062;
+            scene.fog.density = sev >= 1.8 ? 0.0065 : 0.0056;
           } else {
             scene.fog.color.setHex(isNight ? s.nightFog : s.dayFog);
-            scene.fog.density = isNight ? 0.0046 : 0.0055;
+            scene.fog.density = isNight ? 0.0042 : 0.0052;
           }
         }
 
         if (roadMesh && roadMesh.material) {
-          roadMesh.material.color.setHex(cityActive ? 0x2c3a4f : (stormActive ? 0x283548 : s.roadColor));
+          roadMesh.material.color.setHex(cityActive ? 0x334155 : (stormActive ? 0x2b394d : s.roadColor));
           roadMesh.material.roughness = stormActive ? 0.35 : 0.8;
         }
 
         const groundHex = cityActive
-          ? (darkMode ? 0x1e293b : 0x475569)
-          : (stormActive ? 0x1c2d3f : (isNight ? s.groundNight : s.groundDay));
+          ? (darkMode ? 0x334155 : 0x64748b)
+          : (stormActive ? 0x1e3044 : (isNight ? s.groundNight : s.groundDay));
         if (groundLeftMesh && groundLeftMesh.material) groundLeftMesh.material.color.setHex(groundHex);
         if (groundRightMesh && groundRightMesh.material) groundRightMesh.material.color.setHex(groundHex);
 
@@ -2842,19 +2821,19 @@
         });
 
         if (ambientLight) {
-          ambientLight.color.setHex(stormActive ? 0x93c5fd : (isNight ? 0x93c5fd : 0x93c5fd));
-          ambientLight.intensity = stormActive ? 1.15 : (isNight ? 1.25 : 0.95);
+          ambientLight.color.setHex(0x93c5fd);
+          ambientLight.intensity = cityActive ? 1.3 : (stormActive ? 1.2 : (isNight ? 1.3 : 1.0));
         }
         if (hemiLight) {
-          hemiLight.color.setHex(stormActive ? 0xbae6fd : (isNight ? 0xbae6fd : 0xbae6fd));
-          hemiLight.groundColor.setHex(stormActive ? 0x334155 : (isNight ? 0x334155 : 0x1e4620));
-          hemiLight.intensity = stormActive ? 1.15 : (isNight ? 1.2 : 1.0);
+          hemiLight.color.setHex(0xbae6fd);
+          hemiLight.groundColor.setHex(cityActive ? 0x64748b : 0x334155);
+          hemiLight.intensity = cityActive ? 1.3 : (stormActive ? 1.2 : (isNight ? 1.25 : 1.05));
         }
-        if (dirLight) dirLight.intensity = stormActive ? 0.65 : (isNight ? 0.85 : 1.9);
-        if (moonLight) moonLight.intensity = stormActive ? 0.85 : (isNight ? 1.75 : 0.0);
+        if (dirLight) dirLight.intensity = cityActive ? 1.5 : (stormActive ? 0.75 : (isNight ? 0.95 : 1.9));
+        if (moonLight) moonLight.intensity = stormActive ? 0.9 : (isNight ? 1.8 : 0.0);
 
         lampLights.forEach(function (entry) {
-          if (entry.light) entry.light.intensity = darkMode ? 3.2 : 0.4;
+          if (entry.light) entry.light.intensity = darkMode ? 2.8 : 0.4;
           if (entry.bulbMat) {
             entry.bulbMat.color.setHex(darkMode ? 0xfffbeb : 0xfef08a);
             entry.bulbMat.opacity = darkMode ? 1.0 : 0.55;
@@ -2870,7 +2849,7 @@
 
         carHeadlightCones.forEach(function (cone) {
           if (cone && cone.material) {
-            cone.material.opacity = darkMode ? 0.68 : 0.16;
+            cone.material.opacity = darkMode ? 0.42 : 0.12;
           }
         });
 
@@ -2886,8 +2865,6 @@
           }
         }
 
-        if (cityActive) rebuildCityBuildingsForZone();
-
         sceneryProps.forEach(function (prop, idx) {
           prop.visible = !cityActive;
           applyGlbTreeSeasonTint(prop, seasonIndex, isNight, stormActive);
@@ -2896,8 +2873,8 @@
           }
           const bGroup = cityBuildings[idx];
           if (bGroup) {
-            bGroup.visible = cityActive && (idx % 4 !== 3);
-            if (bGroup.userData.wallMat) bGroup.userData.wallMat.color.setHex(darkMode ? 0x334155 : 0x64748b);
+            bGroup.visible = cityActive && (idx % 2 === 0);
+            if (bGroup.userData.wallMat) bGroup.userData.wallMat.color.setHex(darkMode ? 0x475569 : 0x64748b);
             if (bGroup.userData.winMat) bGroup.userData.winMat.color.setHex(darkMode ? 0xfef08a : 0xbae6fd);
           }
         });
@@ -3043,7 +3020,7 @@
           wMesh.position.set(wp[0], wp[1], wp[2]); carGroup.add(wMesh);
         });
 
-        attachHeadlightsToCar(carGroup, false);
+        attachHeadlightsToCar(carGroup, false, false);
         return carGroup;
       }
 
@@ -3076,23 +3053,6 @@
           const bodyColors = [0x3b82f6, 0x10b981, 0xeab308, 0xa855f7, 0x06b6d4];
           carGroup = createFallbackTrafficCarGroup(bodyColors[Math.floor(Math.random() * bodyColors.length)]);
         }
-
-        const darkMode = Boolean(runState.isNight) || Boolean(runState.isStorm);
-        carGroup.traverse(function (child) {
-          if (child.isMesh && child.material && child.material.map && child.material.map.image) {
-            const beamMat = new THREE.MeshBasicMaterial({
-              map: child.material.map,
-              color: 0xfef08a,
-              transparent: true,
-              opacity: darkMode ? 0.68 : 0.16,
-              blending: THREE.AdditiveBlending,
-              depthWrite: false,
-              side: THREE.DoubleSide
-            });
-            child.material = beamMat;
-            carHeadlightCones.push(child);
-          }
-        });
 
         carGroup.position.set(lane * LANE_WIDTH, 0.04, -115);
         scene.add(carGroup);
@@ -3866,10 +3826,10 @@
             }
             if (runState.stormFlash > 0) {
               runState.stormFlash = Math.max(0, runState.stormFlash - dt);
-              if (ambientLight) ambientLight.intensity = 1.15 + (runState.stormFlash / 0.16) * 0.95;
+              if (ambientLight) ambientLight.intensity = 1.2 + (runState.stormFlash / 0.16) * 0.85;
               if (lightningBoltMesh && runState.stormFlash < 0.06) lightningBoltMesh.visible = false;
-            } else if (ambientLight && ambientLight.intensity > 1.25) {
-              ambientLight.intensity = 1.15;
+            } else if (ambientLight && ambientLight.intensity > 1.35) {
+              ambientLight.intensity = 1.25;
             }
           }
 
